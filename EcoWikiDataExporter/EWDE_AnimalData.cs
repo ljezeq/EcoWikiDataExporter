@@ -126,8 +126,9 @@ namespace Eco.Mods.EcoWikiDataExporter
                         Calories = WikiFloat(animal.CalorieValue),
                         MaturityAgeDays = WikiFloat(animal.MaturityAgeDays),
                         Food = FoodSourceList,
-                        //Resources = 
                         CO2TonsPerDay = WikiFloat(animal.ReleasesCO2TonsPerDay),
+                        IsFishable = animal.IsFishable,
+                        Resources = SpeciesResources(animal.ResourceList),
                     };
 
                     AnimalDataList.Add(AnimalName, animaldata);

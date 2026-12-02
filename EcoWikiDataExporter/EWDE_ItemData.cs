@@ -12,6 +12,7 @@ using Eco.Gameplay.Housing;
 using Eco.Gameplay.Housing.PropertyValues;
 using Eco.Gameplay.Items;
 using Eco.Gameplay.Items.Recipes;
+using Eco.Gameplay.Modules;
 using Eco.Gameplay.Objects;
 using Eco.Gameplay.Occupancy;
 using Eco.Gameplay.Pipes;
@@ -246,9 +247,41 @@ namespace Eco.Mods.EcoWikiDataExporter
 
                         }
 
+                        // Durability and what repairs the tool (item or tag, with its share of the full repair cost)
+                        string MaxDurability = null;
+                        string FullRepairAmount = null;
+                        SortedDictionary<string, RepairItemData> RepairItemsList = null;
+
                         if (item is DurabilityItem Repair)
                         {
+                            MaxDurability = WikiFloat(Repair.OriginalMaxDurability);
+                        }
 
+                        if (item is RepairableItem Repairable)
+                        {
+                            FullRepairAmount = Repairable.FullRepairAmount.ToString();
+                            RepairItemsList = new SortedDictionary<string, RepairItemData>();
+
+                            void AddRepair(Item RepairItem, Tag RepairTag, float MaterialMult)
+                            {
+                                if (RepairItem != null)
+                                {
+                                    string Name = RepairItem.DisplayName.NotTranslated;
+                                    RepairItemsList[Name] = new RepairItemData { Type = "ITEM", Name = Name, MaterialMult = WikiFloat(MaterialMult) };
+                                }
+                                else if (RepairTag != null)
+                                {
+                                    string Name = RepairTag.DisplayName.NotTranslated;
+                                    RepairItemsList[Name] = new RepairItemData { Type = "TAG", Name = Name, MaterialMult = WikiFloat(MaterialMult) };
+                                }
+                            }
+
+                            if (Repairable.RepairItems != null)
+                            {
+                                foreach (RepairingItem Repairing in Repairable.RepairItems) { AddRepair(Repairing.Item, Repairing.Tag, Repairing.MaterialMult); }
+                            }
+                            if (Repairable.RepairItem != null) { AddRepair(Repairable.RepairItem, null, 1f); }
+                            if (Repairable.RepairTag != null) { AddRepair(null, Repairable.RepairTag, 1f); }
                         }
 
 
@@ -263,7 +296,10 @@ namespace Eco.Mods.EcoWikiDataExporter
                             Weapon = item is WeaponItem,
                             Damage = WikiFloat(toolItem.Damage.GetBaseValue),
                             MaxTake = WikiFloat(toolItem.MaxTake),
-                            DevTool = DevTool
+                            DevTool = DevTool,
+                            MaxDurability = MaxDurability,
+                            FullRepairAmount = FullRepairAmount,
+                            RepairItems = RepairItemsList
                         };
 
                         ToolDataList.Add(ItemName, tooldata);
@@ -317,9 +353,55 @@ namespace Eco.Mods.EcoWikiDataExporter
                                     {
                                         //Log.WriteLineLoc($"WO Component: FuelSupplyComponent");
                                         var FuelSupplyComponent = worldObject.GetComponent<FuelSupplyComponent>();
-                                        //FuelSupplyComponent.FuelTags
+                                        WorldObjectComponentsParameters["FuelTags"] = string.Join(",", FuelSupplyComponent.FuelTags);
+                                        WorldObjectComponentsParameters["FuelSlots"] = FuelSupplyComponent.Inventory.Stacks.Count().ToString();
+                                    }
 
+                                    // Fuel burnt (joules per second) by objects and vehicles that burn fuel
+                                    if (worldObject.HasComponent<FuelConsumptionComponent>())
+                                    {
+                                        WorldObjectComponentsParameters["FuelConsumption"] = WikiFloat(worldObject.GetComponent<FuelConsumptionComponent>().JoulesPerSecond);
+                                    }
 
+                                    // Power used (watts) and the kind of power (mechanical or electric) from the power grid
+                                    if (worldObject.HasComponent<PowerConsumptionComponent>())
+                                    {
+                                        WorldObjectComponentsParameters["PowerConsumption"] = WikiFloat(worldObject.GetComponent<PowerConsumptionComponent>().BaseJoulesPerSecond);
+                                    }
+                                    if (worldObject.HasComponent<PowerGridComponent>())
+                                    {
+                                        var PowerGridComponent = worldObject.GetComponent<PowerGridComponent>();
+                                        if (PowerGridComponent.EnergyType != null) { WorldObjectComponentsParameters["PowerType"] = PowerGridComponent.EnergyType.GetType().Name; }
+                                    }
+
+                                    // Storage: slots, stack size changes, shelf life multiplier and what the storage accepts
+                                    if (worldObject.HasComponent<PublicStorageComponent>())
+                                    {
+                                        var PublicStorageComponent = worldObject.GetComponent<PublicStorageComponent>();
+                                        var StorageInventory = PublicStorageComponent.Inventory;
+                                        WorldObjectComponentsParameters["StorageSlots"] = StorageInventory.Stacks.Count().ToString();
+                                        if (PublicStorageComponent.ShelfLifeMultiplier != 1f) { WorldObjectComponentsParameters["ShelfLifeMultiplier"] = WikiFloat(PublicStorageComponent.ShelfLifeMultiplier); }
+
+                                        var Restrictions = StorageInventory.Restrictions.Select(r => r.GetType().Name).Distinct().ToList();
+                                        if (Restrictions.Count > 0) { WorldObjectComponentsParameters["StorageRestrictions"] = string.Join(",", Restrictions); }
+
+                                        // a fixed limit per slot (StackLimitRestriction itself; the classes derived from it compute the limit per item)
+                                        var StackLimit = StorageInventory.Restrictions.FirstOrDefault(r => r.GetType() == typeof(StackLimitRestriction)) as StackLimitRestriction;
+                                        if (StackLimit != null && StackLimit.MaxItems > 0) { WorldObjectComponentsParameters["StorageStackLimit"] = StackLimit.MaxItems.ToString(); }
+
+                                        // larger stacks than usual (food storages, silos, wall chests)
+                                        if (StorageInventory.StackMultiplier != 1f) { WorldObjectComponentsParameters["StorageStackMultiplier"] = WikiFloat(StorageInventory.StackMultiplier); }
+                                    }
+
+                                    // Radius (blocks) within which the object links to storages and crafting tables
+                                    if (worldObject.HasComponent<LinkComponent>())
+                                    {
+                                        WorldObjectComponentsParameters["LinkRadius"] = WikiFloat(worldObject.GetComponent<LinkComponent>().BaseConnectionRadius);
+                                    }
+
+                                    if (worldObject.HasComponent<VehicleComponent>())
+                                    {
+                                        WorldObjectComponentsParameters["VehicleMaxSpeed"] = WikiFloat(worldObject.GetComponent<VehicleComponent>().MaxSpeed);
                                     }
 
                                     WorldObjectComponentsList =
@@ -379,6 +461,24 @@ namespace Eco.Mods.EcoWikiDataExporter
                             }
                             catch (Exception ex) { Log.WriteException(ex); }
                         }
+
+                        // Room the object needs (attributes of the object) and the upgrade modules it accepts (attributes of its item)
+                        var RoomVolume = worldObjecttype.GetCustomAttribute<RequireRoomVolumeAttribute>(true);
+                        if (RoomVolume != null) { WorldObjectComponentsParameters["RoomVolume"] = RoomVolume.Volume.ToString(); }
+
+                        var RoomMaterialTier = worldObjecttype.GetCustomAttribute<RequireRoomMaterialTierAttribute>(true);
+                        if (RoomMaterialTier != null) { WorldObjectComponentsParameters["RoomMaterialTier"] = WikiFloat(RoomMaterialTier.Tier); }
+
+                        var PluginModules = ItemAttribute.Get<AllowPluginModulesAttribute>(item.Type);
+                        if (PluginModules != null)
+                        {
+                            List<string> ModuleList = [];
+                            if (PluginModules.Tags != null) { ModuleList.AddRange(PluginModules.Tags); }
+                            if (PluginModules.ItemTypes != null) { ModuleList.AddRange(PluginModules.ItemTypes.Select(t => ItemNameOf(t))); }
+                            WorldObjectComponentsParameters["PluginModules"] = string.Join(",", ModuleList);
+                        }
+
+                        if (item.Type.GetCustomAttribute<IgnorePowerModulesAttribute>(true) != null) { WorldObjectComponentsParameters["IgnorePowerModules"] = "True"; }
 
                         string WorldObjectComponents = string.Join(",", WorldObjectComponentsList);
 

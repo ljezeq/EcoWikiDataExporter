@@ -195,6 +195,30 @@ namespace Eco.Mods.EcoWikiDataExporter
             public string Damage { get; set; }
             public string MaxTake { get; set; }
             public bool DevTool { get; set; }
+            public string MaxDurability { get; set; }
+            public string FullRepairAmount { get; set; }
+            public SortedDictionary<string, RepairItemData> RepairItems { get; set; }
+        }
+
+        public class RepairItemData
+        {
+            public string Type { get; set; }
+            public string Name { get; set; }
+            public string MaterialMult { get; set; }
+        }
+
+        public class SpeciesResourceData
+        {
+            public string Item { get; set; }
+            public string Min { get; set; }
+            public string Max { get; set; }
+            public string Chance { get; set; }
+        }
+
+        public class SoilNeedData
+        {
+            public string HalfSpeed { get; set; }
+            public string MaxResource { get; set; }
         }
 
         public class FuelData
@@ -272,6 +296,11 @@ namespace Eco.Mods.EcoWikiDataExporter
             public string PollutionMin { get; set; }
             public string PollutionMax { get; set; }
             public string CO2TonsPerDay { get; set; }
+            public string StartBiomes { get; set; }
+            public List<SpeciesResourceData> Resources { get; set; }
+            public List<SpeciesResourceData> TrunkResources { get; set; }
+            public List<SpeciesResourceData> DebrisResources { get; set; }
+            public string ChanceToSpawnDebris { get; set; }
 
         }
 
@@ -302,6 +331,10 @@ namespace Eco.Mods.EcoWikiDataExporter
             public string PollutionMin { get; set; }
             public string PollutionMax { get; set; }
             public string CO2TonsPerDay { get; set; }
+            public List<SpeciesResourceData> Resources { get; set; }
+            public string PostHarvestingGrowth { get; set; }
+            public string PickableAtPercent { get; set; }
+            public SortedDictionary<string, SoilNeedData> SoilNeeds { get; set; }
 
         }
 
@@ -317,6 +350,8 @@ namespace Eco.Mods.EcoWikiDataExporter
             public string MaturityAgeDays { get; set; }
             public string Food { get; set; }
             public string CO2TonsPerDay { get; set; }
+            public bool IsFishable { get; set; }
+            public List<SpeciesResourceData> Resources { get; set; }
         }
 
         public class BiomeData

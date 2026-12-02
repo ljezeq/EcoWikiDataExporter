@@ -57,11 +57,18 @@ namespace Eco.Mods.EcoWikiDataExporter
                 if (!PlantDataList.ContainsKey(PlantName))
                 {
 
-                    if (plant.ResourceItemType != null)
+                    // Soil nutrients and moisture: concentration (%) at which growth is halved, and the most the plant takes
+                    SortedDictionary<string, SoilNeedData> SoilNeeds = new SortedDictionary<string, SoilNeedData>();
+                    if (plant.ResourceConstraints != null)
                     {
-                        // TreeData[treeName]["ResourceItem"] = $"'{plant.ResourceItemType.Name}'";
-                        //plant.ResourceRange.Min
-                        // TreeData[treeName]["ResourceMax"] = $"'{plant.ResourceRange.Max}'";
+                        foreach (PlantSpecies.ResourceConstraint resource in plant.ResourceConstraints)
+                        {
+                            SoilNeeds[resource.LayerName] = new SoilNeedData
+                            {
+                                HalfSpeed = Percent(resource.HalfSpeedConcentration),
+                                MaxResource = Percent(resource.MaxResourceContent)
+                            };
+                        }
                     }
 
 
@@ -98,7 +105,12 @@ namespace Eco.Mods.EcoWikiDataExporter
                         PollutionMin = Percent(plant.PollutionDensityTolerance),
                         PollutionMax = Percent(plant.MaxPollutionDensity),
 
-                        CO2TonsPerDay = WikiFloat(plant.ReleasesCO2TonsPerDay)
+                        CO2TonsPerDay = WikiFloat(plant.ReleasesCO2TonsPerDay),
+
+                        Resources = SpeciesResources(plant.ResourceList),
+                        PostHarvestingGrowth = WikiFloat(plant.PostHarvestingGrowth),
+                        PickableAtPercent = WikiFloat(plant.PickableAtPercent),
+                        SoilNeeds = SoilNeeds
                     };
 
                     PlantDataList.Add(PlantName, plantdata);

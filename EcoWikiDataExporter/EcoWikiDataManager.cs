@@ -94,6 +94,32 @@ namespace Eco.Mods.EcoWikiDataExporter
             return tagslist;
         }
 
+        // Display name of an item given by its type (the type name if it is not an item)
+        public static string ItemNameOf(Type ItemType)
+        {
+            if (ItemType == null) { return ""; }
+            Item ResourceItem = Item.Get(ItemType);
+            return ResourceItem != null ? ResourceItem.DisplayName.NotTranslated : ItemType.Name;
+        }
+
+        // What a species gives when harvested, killed or caught (Species.ResourceList)
+        public static List<SpeciesResourceData> SpeciesResources(IEnumerable<SpeciesResource> Resources)
+        {
+            List<SpeciesResourceData> ResourceList = [];
+            if (Resources == null) { return ResourceList; }
+            foreach (SpeciesResource Resource in Resources)
+            {
+                ResourceList.Add(new SpeciesResourceData
+                {
+                    Item = ItemNameOf(Resource.ResourceType),
+                    Min = WikiFloat(Resource.ResourceRange.Min),
+                    Max = WikiFloat(Resource.ResourceRange.Max),
+                    Chance = WikiFloat(Resource.ResourceChance)
+                });
+            }
+            return ResourceList;
+        }
+
         public static int WorldTemp(float ServerTemp)
         {
             var temp = Math.Round(ServerTemp * 40 - 10);

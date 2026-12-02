@@ -94,19 +94,35 @@ namespace Eco.Mods.EcoWikiDataExporter
                     }
 
 
-                    foreach (var debrisresources in tree.DebrisResources)
+                    // What the trunk and the debris give when cut
+                    List<SpeciesResourceData> DebrisList = [];
+                    if (tree.DebrisResources != null)
                     {
-
-                        //debrisresources.Key
-                        //debrisresources.Value.Min
-                        //debrisresources.Value.Max
+                        foreach (var debrisresources in tree.DebrisResources)
+                        {
+                            DebrisList.Add(new SpeciesResourceData
+                            {
+                                Item = ItemNameOf(debrisresources.Key),
+                                Min = WikiFloat(debrisresources.Value.Min),
+                                Max = WikiFloat(debrisresources.Value.Max),
+                                Chance = "1"
+                            });
+                        }
                     }
 
-                    foreach (var trunkresources in tree.TrunkResources)
+                    List<SpeciesResourceData> TrunkList = [];
+                    if (tree.TrunkResources != null)
                     {
-                        //trunkresources.Key
-                        //trunkresources.Value.Min
-                        //trunkresources.Value.Max
+                        foreach (var trunkresources in tree.TrunkResources)
+                        {
+                            TrunkList.Add(new SpeciesResourceData
+                            {
+                                Item = ItemNameOf(trunkresources.Key),
+                                Min = WikiFloat(trunkresources.Value.Min),
+                                Max = WikiFloat(trunkresources.Value.Max),
+                                Chance = "1"
+                            });
+                        }
                     }
 
                     // WorldLayers
@@ -153,7 +169,13 @@ namespace Eco.Mods.EcoWikiDataExporter
                         PollutionMin = Percent(tree.PollutionDensityTolerance),
                         PollutionMax = Percent(tree.MaxPollutionDensity),
 
-                        CO2TonsPerDay = WikiFloat(tree.ReleasesCO2TonsPerDay)
+                        CO2TonsPerDay = WikiFloat(tree.ReleasesCO2TonsPerDay),
+
+                        StartBiomes = tree.GenerationDefinitions.StartBiomes,
+                        Resources = SpeciesResources(tree.ResourceList),
+                        TrunkResources = TrunkList,
+                        DebrisResources = DebrisList,
+                        ChanceToSpawnDebris = Percent(tree.ChanceToSpawnDebris)
                     };
 
                     TreeDataList.Add(TreeName, treedata);
