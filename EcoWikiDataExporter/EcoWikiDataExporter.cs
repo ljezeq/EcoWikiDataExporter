@@ -82,6 +82,8 @@ namespace Eco.Mods.EcoWikiDataExporter
             try { WikiData.ExportLocalizationData(); } catch (Exception e) { Log.WriteWarningLineLoc($"Export localization error: {e.Message}"); }
             //try { WikiData.ExportServerConfigData(); } catch (Exception e) { Log.WriteWarningLineLoc($"Export Server Configs error: {e.Message}"); }
             try { WikiData.ExportBlockData(); } catch (Exception e) { Log.WriteWarningLineLoc($"Export Blocks error: {e.Message}"); }
+            try { WikiData.ExportGarbageMaterialData(); } catch (Exception e) { Log.WriteWarningLineLoc($"Export garbage materials error: {e.Message}"); }
+            try { WikiData.ExportBalanceData(); } catch (Exception e) { Log.WriteWarningLineLoc($"Export balance error: {e.Message}"); }
             
         }
 

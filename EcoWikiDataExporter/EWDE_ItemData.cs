@@ -404,6 +404,37 @@ namespace Eco.Mods.EcoWikiDataExporter
                                         WorldObjectComponentsParameters["VehicleMaxSpeed"] = WikiFloat(worldObject.GetComponent<VehicleComponent>().MaxSpeed);
                                     }
 
+                                    // Recycling machines (Recycler, Tool Bench): share of the salvage value recovered, and processing rate
+                                    if (worldObject.HasComponent<RecyclingComponent>())
+                                    {
+                                        var RecyclingComponent = worldObject.GetComponent<RecyclingComponent>();
+                                        WorldObjectComponentsParameters["RecyclingEfficiency"] = WikiFloat(RecyclingComponent.Efficiency);
+                                        WorldObjectComponentsParameters["RecyclingProcessRate"] = WikiFloat(RecyclingComponent.ProcessRate);
+                                    }
+
+                                    // Garbage sorters: the item they take, the materials they sort it into (see GarbageMaterials.json for
+                                    // the output item and catalyst of each), and the share recovered. SortingComponent keeps these values
+                                    // in non-public members, so they are read by reflection: check the names if the game changes them.
+                                    if (worldObject.HasComponent<SortingComponent>())
+                                    {
+                                        var SortingComponent = worldObject.GetComponent<SortingComponent>();
+                                        object SortingValue(string MemberName)
+                                        {
+                                            const BindingFlags Flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+                                            var SortingProperty = typeof(SortingComponent).GetProperty(MemberName, Flags);
+                                            if (SortingProperty != null) { return SortingProperty.GetValue(SortingComponent); }
+                                            return typeof(SortingComponent).GetField(MemberName, Flags)?.GetValue(SortingComponent);
+                                        }
+
+                                        if (SortingValue("inputType") is Type SortingInput) { WorldObjectComponentsParameters["SortingInput"] = ItemNameOf(SortingInput); }
+                                        if (SortingValue("targets") is IEnumerable<GarbageMaterial> SortingTargets)
+                                        {
+                                            WorldObjectComponentsParameters["SortingTargets"] = string.Join(",", SortingTargets.Select(m => m.GetType().Name.AddSpacesBetweenCapitals()));
+                                        }
+                                        if (SortingValue("Efficiency") is float SortingEfficiency) { WorldObjectComponentsParameters["SortingEfficiency"] = WikiFloat(SortingEfficiency); }
+                                        if (SortingValue("ProcessRatePerSecond") is float SortingRate) { WorldObjectComponentsParameters["SortingProcessRate"] = WikiFloat(SortingRate); }
+                                    }
+
                                     WorldObjectComponentsList =
                                     [
                                         worldObject.HasComponent<CraftingComponent>() ? 1 : 0,
@@ -480,6 +511,13 @@ namespace Eco.Mods.EcoWikiDataExporter
 
                         if (item.Type.GetCustomAttribute<IgnorePowerModulesAttribute>(true) != null) { WorldObjectComponentsParameters["IgnorePowerModules"] = "True"; }
 
+                        // Skill that a processing machine (e.g. the garbage sorters) uses
+                        var ProcessSkill = worldObjecttype.GetCustomAttribute<ProcessSkillAttribute>(true);
+                        if (ProcessSkill != null)
+                        {
+                            WorldObjectComponentsParameters["ProcessSkill"] = ItemNameOf(ProcessSkill.SkillType);
+                            WorldObjectComponentsParameters["ProcessSkillLevel"] = ProcessSkill.Level.ToString();
+                        }
                         string WorldObjectComponents = string.Join(",", WorldObjectComponentsList);
 
                         WorldObjectData worldobjectdata = new WorldObjectData

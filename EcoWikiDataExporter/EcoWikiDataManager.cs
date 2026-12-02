@@ -120,6 +120,48 @@ namespace Eco.Mods.EcoWikiDataExporter
             return ResourceList;
         }
 
+        // A value as wiki text: numbers with invariant culture, types by class name (the IDs used in the other files),
+        // texts without markup, lists joined by commas; null for anything else or empty
+        public static string WikiValue(object Value)
+        {
+            switch (Value)
+            {
+                case null: return null;
+                case string Text: return Text == "" ? null : Text;
+                case bool Flag: return WikiBool(Flag);
+                case float Number: return WikiFloat(Number);
+                case double Number: return WikiDouble(Number);
+                case int Number: return Number.ToString(CultureInfo.InvariantCulture);
+                case Enum EnumValue: return EnumValue.ToString();
+                case Type ValueType: return ValueType.Name;
+                case LocString Loc: return string.IsNullOrEmpty(Loc.NotTranslated) ? null : CleanText(Loc.NotTranslated);
+                case System.Collections.IEnumerable List:
+                    var Parts = List.Cast<object>().Select(WikiValue).Where(v => v != null).ToList();
+                    return Parts.Count > 0 ? string.Join(",", Parts) : null;
+                default: return null;
+            }
+        }
+
+        // The public properties of an object with a simple value (see WikiValue), plus its class name as "Type".
+        // Used for talent bonus causes and effects, which come in many classes with different properties.
+        public static Dictionary<string, string> PublicValues(object Source)
+        {
+            Dictionary<string, string> Values = new Dictionary<string, string>();
+            if (Source == null) { return Values; }
+            Values["Type"] = Source.GetType().Name;
+            foreach (PropertyInfo Property in Source.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            {
+                if (!Property.CanRead || Property.PropertyType.IsByRef || Property.GetIndexParameters().Length > 0) { continue; }
+                try
+                {
+                    string Value = WikiValue(Property.GetValue(Source));
+                    if (Value != null) { Values[Property.Name] = Value; }
+                }
+                catch (Exception) { }
+            }
+            return Values;
+        }
+
         public static int WorldTemp(float ServerTemp)
         {
             var temp = Math.Round(ServerTemp * 40 - 10);

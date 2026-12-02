@@ -135,6 +135,30 @@ namespace Eco.Mods.EcoWikiDataExporter
             public int Level { get; set; }
             public int StarCost { get; set; }
             public int MaxTalentLevel { get; set; }
+            public SortedDictionary<string, string> Values { get; set; }
+            public List<TalentBonusData> Bonuses { get; set; }
+        }
+
+        public class TalentBonusData
+        {
+            public string Name { get; set; }
+            public string EffectDescription { get; set; }
+            public List<Dictionary<string, string>> Causes { get; set; }
+            public List<Dictionary<string, string>> Effects { get; set; }
+        }
+
+        public class GarbageMaterialData
+        {
+            public string Output { get; set; }
+            public string Category { get; set; }
+            public string Catalyst { get; set; }
+            public string UnitsPerCatalyst { get; set; }
+            public string CatalystSlots { get; set; }
+            public string DegradedForm { get; set; }
+            public string LossForm { get; set; }
+            public bool IsResidual { get; set; }
+            public bool IsResidualSink { get; set; }
+            public string PollutionPerUnit { get; set; }
         }
 
         public class ItemData

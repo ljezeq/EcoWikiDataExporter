@@ -3,6 +3,7 @@ using Eco.Core.Plugins;
 using Eco.Core.Plugins.Interfaces;
 using Eco.Core.Utils;
 using Eco.Gameplay.Blocks;
+using Eco.Gameplay.Bonuses;
 using Eco.Gameplay.Components;
 using Eco.Gameplay.Housing.PropertyValues;
 using Eco.Gameplay.Items;
@@ -54,12 +55,25 @@ namespace Eco.Mods.EcoWikiDataExporter
                     string TalentName = talentGroup.DisplayName.NotTranslated;
                     if (!TalentDataList.ContainsKey(TalentName))
                     {
+                        // What the talents of the group do: their value by talent class (e.g. +1 damage; a group can have
+                        // several talents, such as Lavish Workspace: resources x0.95 and room tier +0.2) and their bonuses
+                        // (what they change, by how much, and for which recipes, items, tables or skills)
+                        SortedDictionary<string, string> TalentValues = new SortedDictionary<string, string>();
+                        List<TalentBonusData> BonusList = [];
                         foreach (var talentType in talentGroup.Talents)
                         {
-                            //if (!TalentManager.TypeToTalent.TryGetValue(talentType, out var talent)) continue;
-
-
-
+                            if (!TalentManager.TypeToTalent.TryGetValue(talentType, out var groupTalent)) continue;
+                            if (groupTalent.Value != 0) { TalentValues[talentType.Name] = WikiFloat(groupTalent.Value); }
+                            foreach (Bonus bonus in groupTalent.Bonuses)
+                            {
+                                BonusList.Add(new TalentBonusData
+                                {
+                                    Name = WikiValue(bonus.Name),
+                                    EffectDescription = WikiValue(bonus.EffectDescription),
+                                    Causes = (bonus.Causes ?? []).Select(cause => PublicValues(cause)).ToList(),
+                                    Effects = (bonus.Effects ?? []).Select(effect => PublicValues(effect)).ToList()
+                                });
+                            }
                         }
 
                         var skill = (Skill)Item.Get(talentGroup.OwningSkill);
@@ -72,7 +86,8 @@ namespace Eco.Mods.EcoWikiDataExporter
                             Level = talentGroup.Level,
                             StarCost = talentGroup.StarCost,
                             MaxTalentLevel = talentGroup.MaxTalentLevel,
-
+                            Values = TalentValues,
+                            Bonuses = BonusList
                         };
 
                         TalentDataList.Add(TalentName, talentdata);
