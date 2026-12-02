@@ -79,6 +79,34 @@ namespace Eco.Mods.EcoWikiDataExporter
         private static SortedDictionary<string, ToolData> ToolDataList = new SortedDictionary<string, ToolData>();
         private static SortedDictionary<string, FuelData> FuelDataList = new SortedDictionary<string, FuelData>();
         private static SortedDictionary<string, SeedData> SeedDataList = new SortedDictionary<string, SeedData>();
+        private static SortedDictionary<string, MinableBlockData> MinableBlockDataList = new SortedDictionary<string, MinableBlockData>();
+        private static SortedDictionary<string, VehicleModuleData> VehicleModuleDataList = new SortedDictionary<string, VehicleModuleData>();
+
+        // Storage parameters: slots, restriction class names, fixed stack limit, stack multiplier and weight limit (grams)
+        public static void StorageParameters(Inventory StorageInventory, Dictionary<string, string> Parameters)
+        {
+            Parameters["StorageSlots"] = StorageInventory.Stacks.Count().ToString();
+
+            var Restrictions = StorageInventory.Restrictions.Select(r => r.GetType().Name).Distinct().ToList();
+            if (Restrictions.Count > 0) { Parameters["StorageRestrictions"] = string.Join(",", Restrictions); }
+
+            // a fixed limit per slot (StackLimitRestriction itself; the classes derived from it compute the limit per item)
+            var StackLimit = StorageInventory.Restrictions.FirstOrDefault(r => r.GetType() == typeof(StackLimitRestriction)) as StackLimitRestriction;
+            if (StackLimit != null && StackLimit.MaxItems > 0) { Parameters["StorageStackLimit"] = StackLimit.MaxItems.ToString(); }
+
+            // larger stacks than usual (food storages, silos, wall chests)
+            if (StorageInventory.StackMultiplier != 1f) { Parameters["StorageStackMultiplier"] = WikiFloat(StorageInventory.StackMultiplier); }
+
+            // most weight the storage carries, in grams (vehicles, truck flatbeds): WeightComponent.MaxWeight. WeightRestriction
+            // keeps its WeightComponent in a non-public field (weightComponent), read by reflection: check it if the game changes.
+            var Weight = StorageInventory.Restrictions.OfType<WeightRestriction>().FirstOrDefault();
+            if (Weight != null)
+            {
+                var WeightField = typeof(WeightRestriction).GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                    .FirstOrDefault(f => f.FieldType == typeof(WeightComponent));
+                if (WeightField?.GetValue(Weight) is WeightComponent WeightLimit) { Parameters["StorageMaxWeight"] = WeightLimit.MaxWeight.ToString(); }
+            }
+        }
 
         public static void ExportItemData()
 		{
@@ -177,6 +205,27 @@ namespace Eco.Mods.EcoWikiDataExporter
                         //ItemData[ItemName]["HasForms"] = $"'{Block.HasForms}'";
                         Tier = Block.Tier;
                         var BlockList = Block.BlockTypes;
+
+                        // Hardness of the blocks a pickaxe mines (Minable attribute of the block placed by the item, the T of
+                        // BlockItem<T>; BlockTypes only lists its stacked forms): hits needed = hardness / pickaxe damage
+                        List<Type> MinableCandidates = [];
+                        for (Type itemType = item.GetType(); itemType != null && itemType != typeof(object); itemType = itemType.BaseType)
+                        {
+                            if (itemType.IsGenericType) { MinableCandidates.AddRange(itemType.GetGenericArguments().Where(t => typeof(Eco.World.Blocks.Block).IsAssignableFrom(t))); }
+                        }
+                        if (BlockList != null) { MinableCandidates.AddRange(BlockList); }
+                        foreach (Type blockType in MinableCandidates)
+                        {
+                            var MinableBlock = blockType.GetCustomAttribute<Eco.World.Blocks.Minable>(true);
+                            if (MinableBlock == null) { continue; }
+                            MinableBlockDataList[ItemName] = new MinableBlockData
+                            {
+                                Block = blockType.Name,
+                                Hardness = MinableBlock.Hardness.ToString(),
+                                Constructed = blockType.GetCustomAttribute<Eco.World.Blocks.Constructed>(true) != null
+                            };
+                            break;
+                        }
                     }
                     #endregion
 
@@ -199,7 +248,37 @@ namespace Eco.Mods.EcoWikiDataExporter
                     #region VehicleToolItem
                     if (item is VehicleToolItem vehicleToolItem)
 					{
-          
+                        // What a vehicle module installs on the vehicle (component classes), the seats it adds, the action it
+                        // does while driving, its durability; for storage modules, the storage it adds (built here from the
+                        // module's own configuration to read its slots and limits)
+                        Dictionary<string, string> ModuleParameters = new Dictionary<string, string>();
+                        List<string> ModuleComponents = [];
+                        foreach (ComponentInstallation installation in vehicleToolItem.ComponentsToInstall ?? Enumerable.Empty<ComponentInstallation>())
+                        {
+                            ModuleComponents.Add(installation.ComponentType.Name);
+                            if (installation.ComponentType == typeof(PublicStorageComponent) && installation.Configure != null)
+                            {
+                                try
+                                {
+                                    var ModuleStorage = new PublicStorageComponent();
+                                    installation.Configure(ModuleStorage);
+                                    StorageParameters(ModuleStorage.Inventory, ModuleParameters);
+                                }
+                                catch (Exception ex) { Log.WriteWarningLineLocStr($"EWDE: storage of module {ItemName} not read: {ex.Message}"); }
+                            }
+                        }
+
+                        VehicleModuleData vehiclemoduledata = new VehicleModuleData
+                        {
+                            Components = string.Join(",", ModuleComponents),
+                            AddedSeats = vehicleToolItem.AddedSeats,
+                            UsesToolControl = vehicleToolItem.UsesToolControl,
+                            ToolControlLabel = WikiValue(vehicleToolItem.ToolControlLabel),
+                            MaxDurability = WikiFloat(vehicleToolItem.OriginalMaxDurability),
+                            Parameters = ModuleParameters
+                        };
+
+                        VehicleModuleDataList.Add(ItemName, vehiclemoduledata);
                     }
                     #endregion
 
@@ -378,19 +457,19 @@ namespace Eco.Mods.EcoWikiDataExporter
                                     if (worldObject.HasComponent<PublicStorageComponent>())
                                     {
                                         var PublicStorageComponent = worldObject.GetComponent<PublicStorageComponent>();
-                                        var StorageInventory = PublicStorageComponent.Inventory;
-                                        WorldObjectComponentsParameters["StorageSlots"] = StorageInventory.Stacks.Count().ToString();
+                                        StorageParameters(PublicStorageComponent.Inventory, WorldObjectComponentsParameters);
                                         if (PublicStorageComponent.ShelfLifeMultiplier != 1f) { WorldObjectComponentsParameters["ShelfLifeMultiplier"] = WikiFloat(PublicStorageComponent.ShelfLifeMultiplier); }
+                                    }
 
-                                        var Restrictions = StorageInventory.Restrictions.Select(r => r.GetType().Name).Distinct().ToList();
-                                        if (Restrictions.Count > 0) { WorldObjectComponentsParameters["StorageRestrictions"] = string.Join(",", Restrictions); }
-
-                                        // a fixed limit per slot (StackLimitRestriction itself; the classes derived from it compute the limit per item)
-                                        var StackLimit = StorageInventory.Restrictions.FirstOrDefault(r => r.GetType() == typeof(StackLimitRestriction)) as StackLimitRestriction;
-                                        if (StackLimit != null && StackLimit.MaxItems > 0) { WorldObjectComponentsParameters["StorageStackLimit"] = StackLimit.MaxItems.ToString(); }
-
-                                        // larger stacks than usual (food storages, silos, wall chests)
-                                        if (StorageInventory.StackMultiplier != 1f) { WorldObjectComponentsParameters["StorageStackMultiplier"] = WikiFloat(StorageInventory.StackMultiplier); }
+                                    // Modules a modular vehicle accepts (e.g. truck flatbed, tractor plow)
+                                    if (worldObject.HasComponent<ModularVehicleComponent>())
+                                    {
+                                        // AttachmentTypesString is a text with item links (<link="Item:TruckFlatbedItem">): keep the item names
+                                        var ModularVehicleComponent = worldObject.GetComponent<ModularVehicleComponent>();
+                                        var ModuleNames = Regex.Matches(ModularVehicleComponent.AttachmentTypesString ?? "", "link=\"Item:(\\w+)\"")
+                                            .Select(m => Item.Get(m.Groups[1].Value)?.DisplayName.NotTranslated ?? m.Groups[1].Value)
+                                            .Distinct().ToList();
+                                        if (ModuleNames.Count > 0) { WorldObjectComponentsParameters["VehicleModules"] = string.Join(",", ModuleNames); }
                                     }
 
                                     // Radius (blocks) within which the object links to storages and crafting tables
@@ -628,6 +707,10 @@ namespace Eco.Mods.EcoWikiDataExporter
             WriteDictionaryToJsonFile("Tools", ToolDataListjsonString);
             string WorldObjectDataListjsonString = JsonConvert.SerializeObject(new { WorldObjects = WorldObjectDataList }, Formatting.Indented);
             WriteDictionaryToJsonFile("WorldObjects", WorldObjectDataListjsonString);
+            string MinableBlockDataListjsonString = JsonConvert.SerializeObject(new { blocks = MinableBlockDataList }, Formatting.Indented);
+            WriteDictionaryToJsonFile("MinableBlocks", MinableBlockDataListjsonString);
+            string VehicleModuleDataListjsonString = JsonConvert.SerializeObject(new { modules = VehicleModuleDataList }, Formatting.Indented);
+            WriteDictionaryToJsonFile("VehicleModules", VehicleModuleDataListjsonString);
 
         }
 	}

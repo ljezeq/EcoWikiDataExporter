@@ -147,6 +147,23 @@ namespace Eco.Mods.EcoWikiDataExporter
             public List<Dictionary<string, string>> Effects { get; set; }
         }
 
+        public class MinableBlockData
+        {
+            public string Block { get; set; }
+            public string Hardness { get; set; }
+            public bool Constructed { get; set; }
+        }
+
+        public class VehicleModuleData
+        {
+            public string Components { get; set; }
+            public int AddedSeats { get; set; }
+            public bool UsesToolControl { get; set; }
+            public string ToolControlLabel { get; set; }
+            public string MaxDurability { get; set; }
+            public Dictionary<string, string> Parameters { get; set; }
+        }
+
         public class GarbageMaterialData
         {
             public string Output { get; set; }
